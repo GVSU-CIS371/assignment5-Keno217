@@ -71,22 +71,41 @@
     </ul>
 
     <div class="auth-row">
-      <button @click="withGoogle">Sign in with Google</button>
+      <button v-if="!beverageStore.user" @click="withGoogle">
+        Sign in with Google
+      </button>
+      <template v-else>
+        <span class="user-label">
+          {{ beverageStore.user.displayName || beverageStore.user.email }}
+        </span>
+        <button @click="handleSignOut">Sign out</button>
+      </template>
     </div>
+
     <input
       v-model="beverageStore.currentName"
       type="text"
       placeholder="Beverage Name"
     />
 
-    <button @click="handleMakeBeverage">🍺 Make Beverage</button>
+    <button @click="handleMakeBeverage" :disabled="!beverageStore.user">
+      🍺 Make Beverage
+    </button>
+
+    <p v-if="!beverageStore.user" class="hint">
+      Sign in to create and save beverages
+    </p>
 
     <p v-if="message" class="status-message">
       {{ message }}
     </p>
   </div>
 
-  <div style="margin-top: 20px">
+  <div
+    v-if="beverageStore.user && beverageStore.beverages.length > 0"
+    style="margin-top: 20px"
+  >
+    <h3 style="color: white">Your Saved Beverages:</h3>
     <template v-for="beverage in beverageStore.beverages" :key="beverage.id">
       <input
         type="radio"
@@ -101,28 +120,61 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import Beverage from "./components/Beverage.vue";
-import { useBeverageStore } from "./stores/beverageStore";
+import { ref, onMounted } from 'vue';
+import Beverage from './components/Beverage.vue';
+import { useBeverageStore } from './stores/beverageStore';
+import { auth } from './firebase';
+import {
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+} from 'firebase/auth';
 
 const beverageStore = useBeverageStore();
 beverageStore.init();
 
-const message = ref("");
+const message = ref('');
 
 const showMessage = (txt: string) => {
   message.value = txt;
   setTimeout(() => {
-    message.value = "";
+    message.value = '';
   }, 5000);
 };
 
-const withGoogle = async () => {};
+const withGoogle = async () => {
+  try {
+    const provider = new GoogleAuthProvider();
+    await signInWithPopup(auth, provider);
+    showMessage('Successfully signed in!');
+  } catch (error: any) {
+    console.error('Error signing in with Google:', error);
+    showMessage(`Sign-in error: ${error.message}`);
+  }
+};
+
+const handleSignOut = async () => {
+  try {
+    await signOut(auth);
+    showMessage('Successfully signed out!');
+  } catch (error: any) {
+    console.error('Error signing out:', error);
+    showMessage(`Sign-out error: ${error.message}`);
+  }
+};
 
 const handleMakeBeverage = () => {
   const txt = beverageStore.makeBeverage();
   showMessage(txt);
 };
+
+// auth state changes
+onMounted(() => {
+  onAuthStateChanged(auth, (user) => {
+    beverageStore.setUser(user);
+  });
+});
 </script>
 
 <style lang="scss">
@@ -168,5 +220,10 @@ ul {
   border: 1px solid #ffeeba;
   color: #856404;
   font-size: 0.9rem;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>
